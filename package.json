@@ -1,0 +1,89 @@
+{
+  "name": "drivecut-studio",
+  "description": "Google Drive organizer, resumable uploader, media bank, and browser video studio.",
+  "author": "DriveCut Studio",
+  "private": true,
+  "version": "2.4.0",
+  "type": "module",
+  "main": "dist-electron/main.js",
+  "scripts": {
+    "dev": "tsx server.ts",
+    "start": "node server.ts",
+    "build": "vite build",
+    "preview": "vite preview",
+    "clean": "rm -rf dist dist-electron release-electron server.js",
+    "lint": "tsc --noEmit",
+    "test": "tsx --test src/lib/__tests__/*.test.ts src/tests/driveLogic.test.ts src/tests/folderTags.test.ts src/tests/batchDelete.test.ts src/tests/recentSearches.test.ts src/tests/suggestedSearches.test.ts src/tests/renderProfiles.test.ts src/tests/enhancements.test.ts electron/__tests__/*.test.ts",
+    "test:e2e": "playwright test",
+    "test:visual": "playwright test --config=playwright.visual.config.ts",
+    "test:visual:update": "DRIVECUT_ASSERT_SCREENSHOTS=true playwright test --config=playwright.visual.config.ts --update-snapshots",
+    "electron:compile": "esbuild electron/main.ts electron/preload.ts --bundle --platform=node --format=cjs --external:electron --outdir=dist-electron && node -e \"require('fs').writeFileSync('dist-electron/package.json', JSON.stringify({type:'commonjs'},null,2)+'\\n')\"",
+    "electron:build:win": "vite build --base=./ && npm run electron:compile && electron-builder --config electron/electron-builder.yml --win portable",
+    "electron:build:mac": "vite build --base=./ && npm run electron:compile && electron-builder --config electron/electron-builder.yml --mac dmg",
+    "electron:build:linux": "vite build --base=./ && npm run electron:compile && electron-builder --config electron/electron-builder.yml --linux AppImage",
+    "package:zips": "python3 scripts/package-release-zips.py"
+  },
+  "build": {
+    "appId": "com.drivecut.studio",
+    "productName": "DriveCut Studio",
+    "compression": "store",
+    "npmRebuild": false,
+    "asar": true,
+    "directories": {
+      "output": "release-electron",
+      "buildResources": "public"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "package.json",
+      "!node_modules/**/*"
+    ],
+    "win": {
+      "icon": "public/pwa-512x512.png",
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "DriveCut-Studio-Portable.exe"
+    },
+    "portable": {
+      "artifactName": "DriveCut-Studio-Portable.exe"
+    }
+  },
+  "dependencies": {
+    "@google/genai": "^3.6.1",
+    "@tailwindcss/vite": "^4.3.3",
+    "@types/ws": "^8.18.2",
+    "@vitejs/plugin-react": "^6.1.1",
+    "dotenv": "^17.2.3",
+    "express": "^4.21.2",
+    "firebase": "^13.3.0",
+    "lucide-react": "^0.546.0",
+    "mediabunny": "^1.66.5",
+    "react": "^19.0.1",
+    "react-dom": "^19.0.1",
+    "recharts": "^3.11.1",
+    "vite": "^8.3.0",
+    "vite-plugin-pwa": "^2.0.0",
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.14.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "autoprefixer": "^10.4.21",
+    "electron": "^45.4.1",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.25.0",
+    "tailwindcss": "^4.3.3",
+    "tsx": "^4.21.0",
+    "typescript": "^7.0.2"
+  }
+}

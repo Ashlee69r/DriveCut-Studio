@@ -1,0 +1,251 @@
+name: Build Cross-Platform Desktop Releases (Windows, macOS, Linux)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify-tests:
+    name: Type-check, Unit Tests & Playwright E2E
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check & run unit tests
+        run: |
+          npm run lint
+          npm test
+
+      - name: Install Playwright Chromium browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E suite
+        run: npm run test:e2e
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-failure-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  visual-regression:
+    name: Visual Regression CI (Desktop 1280×800 & Mobile 390×844)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Run desktop & mobile visual regression checks
+        run: npm run test:visual
+
+      - name: Upload visual regression report & screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-regression-report
+          path: |
+            playwright-visual-report/
+            test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  build-windows:
+    name: Package Windows Portable (.exe)
+    needs: [verify-tests, visual-regression]
+    runs-on: windows-latest
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.WIN_CSC_LINK != '' && 'true' || 'false' }}
+      CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+      CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify type-check & unit tests on Windows
+        run: |
+          npm run lint
+          npm test
+
+      - name: Build production Vite bundle & compile Electron
+        shell: bash
+        run: |
+          npx vite build --base=./
+          npm run electron:compile
+
+      - name: Package DriveCut-Studio-Portable.exe with Electron-Builder
+        shell: bash
+        run: |
+          npx electron-builder \
+            --config electron/electron-builder.yml \
+            --win portable \
+            -c.extraMetadata.main=dist-electron/main.js
+
+      - name: Verify portable executable & generate SHA-256 checksum
+        shell: pwsh
+        run: |
+          $exePath = "release-electron/DriveCut-Studio-Portable.exe"
+          if (-not (Test-Path $exePath)) {
+            throw "Expected portable executable was not generated at $exePath"
+          }
+          $hash = (Get-FileHash -Path $exePath -Algorithm SHA256).Hash.ToLower()
+          "$hash  DriveCut-Studio-Portable.exe" | Out-File -FilePath "release-electron/DriveCut-Studio-Portable.exe.sha256" -Encoding utf8
+          Get-Item $exePath | Select-Object Name, Length
+
+      - name: Upload Windows Portable (.exe) artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DriveCut-Studio-Portable-Windows-x64
+          path: |
+            release-electron/DriveCut-Studio-Portable.exe
+            release-electron/DriveCut-Studio-Portable.exe.sha256
+          retention-days: 30
+          if-no-files-found: error
+
+  build-macos:
+    name: Package Signed macOS Disk Image (.dmg)
+    needs: [verify-tests]
+    runs-on: macos-latest
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.MAC_CSC_LINK != '' && 'true' || 'false' }}
+      CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+      CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify type-check & unit tests on macOS
+        run: |
+          npm run lint
+          npm test
+
+      - name: Build production Vite bundle & compile Electron
+        run: |
+          npx vite build --base=./
+          npm run electron:compile
+
+      - name: Package macOS .dmg (arm64 + x64) with Electron-Builder
+        run: |
+          npx electron-builder \
+            --config electron/electron-builder.yml \
+            --mac dmg \
+            --arm64 --x64 \
+            -c.extraMetadata.main=dist-electron/main.js
+
+      - name: Generate SHA-256 checksums for macOS .dmg builds
+        run: |
+          cd release-electron
+          shasum -a 256 *.dmg > DriveCut-Studio-macOS.dmg.sha256
+          ls -lh *.dmg DriveCut-Studio-macOS.dmg.sha256
+
+      - name: Upload macOS (.dmg) artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: DriveCut-Studio-macOS-DMG
+          path: |
+            release-electron/*.dmg
+            release-electron/DriveCut-Studio-macOS.dmg.sha256
+          retention-days: 30
+          if-no-files-found: error
+
+  build-linux:
+    name: Package Linux AppImage (.AppImage)
+    needs: [verify-tests]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build production Vite bundle & compile Electron
+        run: |
+          npx vite build --base=./
+          npm run electron:compile
+
+      - name: Package Linux AppImage with Electron-Builder
+        run: |
+          npx electron-builder \
+            --config electron/electron-builder.yml \
+            --linux AppImage \
+            -c.extraMetadata.main=dist-electron/main.js
+
+      - name: Generate SHA-256 checksum for Linux AppImage
+        run: |
+          cd release-electron
+          sha256sum *.AppImage > DriveCut-Studio-Linux.AppImage.sha256
+          ls -lh *.AppImage DriveCut-Studio-Linux.AppImage.sha256
+
+      - name: Upload Linux AppImage artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DriveCut-Studio-Linux-AppImage
+          path: |
+            release-electron/*.AppImage
+            release-electron/DriveCut-Studio-Linux.AppImage.sha256
+          retention-days: 30
+          if-no-files-found: error

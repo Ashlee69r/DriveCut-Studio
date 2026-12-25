@@ -1,0 +1,11 @@
+{
+  "name": "Remix DriveCut Studio",
+  "description": "Google Drive workspace with custom-speed resumable uploads, shared folder sorting and organization, and a Drive-powered Media Bank for composing and exporting videos.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

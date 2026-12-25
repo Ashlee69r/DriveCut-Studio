@@ -1,0 +1,49 @@
+appId: com.drivecut.studio
+productName: DriveCut Studio
+compression: store
+npmRebuild: false
+directories:
+  output: release-electron
+  buildResources: public
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - package.json
+  - "!node_modules/**/*"
+win:
+  icon: public/pwa-512x512.png
+  target:
+    - target: portable
+      arch:
+        - x64
+  artifactName: DriveCut-Studio-Portable.exe
+portable:
+  artifactName: DriveCut-Studio-Portable.exe
+nsis:
+  oneClick: true
+  perMachine: false
+mac:
+  icon: public/pwa-512x512.png
+  category: public.app-category.video
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: electron/entitlements.mac.plist
+  entitlementsInherit: electron/entitlements.mac.plist
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+  artifactName: DriveCut-Studio-${version}-${arch}.dmg
+dmg:
+  sign: false
+linux:
+  icon: public/pwa-512x512.png
+  category: AudioVideo
+  maintainer: DriveCut Studio
+  target:
+    - target: AppImage
+      arch:
+        - x64
+  artifactName: DriveCut-Studio-${version}-x86_64.AppImage
+asar: true
